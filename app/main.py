@@ -40,8 +40,7 @@ def get_model():
 @lru_cache(maxsize=1)
 def get_range_models():
     """(low, high) quantile models if both files exist, else None."""
-    from src.intervals import quantile_path
-    paths = [quantile_path(n, model_path()) for n in ("low", "high")]
+    paths = [model_io.quantile_path(n, model_path()) for n in ("low", "high")]
     if not all(p.exists() for p in paths):
         return None
     return tuple(model_io.load(p) for p in paths)
@@ -81,3 +80,13 @@ def predict_batch(trips: list[Trip]) -> list[Prediction]:
     if not trips:
         return []
     return _predict(trips)
+
+
+# Public demo page (/) and its API (/api/...): see app/demo.py. Mounted last so the routes above win.
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+
+from app import demo  # noqa: E402
+
+app.include_router(demo.router)
+app.middleware("http")(demo.rate_limit)
+app.mount("/", StaticFiles(directory=demo.STATIC_DIR, html=True), name="demo")

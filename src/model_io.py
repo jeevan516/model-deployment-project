@@ -34,6 +34,13 @@ def load(path: str | Path = DEFAULT_MODEL_PATH):
     return sio.load(path, trusted=TRUSTED_TYPES)
 
 
+def quantile_path(name: str, model_path: str | Path = DEFAULT_MODEL_PATH) -> Path:
+    """Where the 10th/90th percentile model sits next to the served one (model_low.skops, ...).
+    Lives here, not in src.intervals, so the API does not import MLflow to find it."""
+    model_path = Path(model_path)
+    return model_path.with_name(f"{model_path.stem}_{name}{model_path.suffix}")
+
+
 def load_metadata(path: str | Path = DEFAULT_MODEL_PATH) -> dict:
     meta = Path(path).with_suffix(".json")
     return json.loads(meta.read_text()) if meta.exists() else {}

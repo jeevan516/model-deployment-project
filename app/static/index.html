@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Taxi Trip Time</title>
+  <meta name="description" content="Pick two NYC taxi zones and a time, get a trip-duration estimate with a range. Live demo of an end-to-end ML deployment with drift monitoring.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="#predict">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11h.5A1.5 1.5 0 0 1 21 12.5V17h-2v1.5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V17H8v1.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V17H3v-4.5A1.5 1.5 0 0 1 4.5 11H5zm2.2 0h9.6l-1.1-3H8.3zM6.5 14.8a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2zm11 0a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2z"/></svg>
+        <span>Taxi <b>Trip Time</b></span>
+      </a>
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button class="tab" role="tab" id="t-predict" data-tab="predict" aria-controls="predict" aria-selected="true">Predict</button>
+        <button class="tab" role="tab" id="t-health" data-tab="health" aria-controls="health" aria-selected="false" tabindex="-1">Model health</button>
+        <button class="tab" role="tab" id="t-built" data-tab="built" aria-controls="built" aria-selected="false" tabindex="-1">How it was built</button>
+      </nav>
+      <span id="api-status" class="status" role="status"><i aria-hidden="true"></i><span>connecting…</span></span>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <!-- PREDICT -->
+    <section id="predict" class="panel" role="tabpanel" aria-labelledby="t-predict">
+      <div class="intro">
+        <h1>How long will the taxi ride take?</h1>
+        <p>Pick where the trip starts and ends and when. The distance is the typical one recorded on that route in January 2025, so you never have to guess miles.</p>
+      </div>
+      <div class="grid2">
+        <form id="trip" class="card form" novalidate>
+          <label>Pickup zone
+            <select id="pickup" required><option value="">Loading zones…</option></select>
+          </label>
+          <label>Dropoff zone
+            <select id="dropoff" required><option value="">Loading zones…</option></select>
+          </label>
+          <div class="row2">
+            <label>Day
+              <select id="day">
+                <option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option>
+                <option value="3">Thursday</option><option value="4" selected>Friday</option><option value="5">Saturday</option>
+                <option value="6">Sunday</option>
+              </select>
+            </label>
+            <label>Pickup time
+              <select id="hour"></select>
+            </label>
+          </div>
+          <button type="submit" class="primary" id="go" disabled>Estimate trip time</button>
+          <p class="examples"><span>Try:</span>
+            <button type="button" class="chip" data-ex="132,230,4,17">JFK → Times Square, Fri 5 pm</button>
+            <button type="button" class="chip" data-ex="161,236,0,8">Midtown → Upper East Side, Mon 8 am</button>
+            <button type="button" class="chip" data-ex="138,161,6,3">LaGuardia → Midtown, Sun 3 am</button>
+          </p>
+        </form>
+
+        <div class="card result" id="result" aria-live="polite">
+          <p class="muted placeholder" id="placeholder">Your estimate appears here.</p>
+          <div id="answer" hidden>
+            <p class="kicker" id="route-name"></p>
+            <p class="hero"><span id="minutes"></span><small> min</small></p>
+            <p id="range" class="range"></p>
+            <dl class="facts">
+              <div><dt>Distance used</dt><dd id="miles"></dd></div>
+              <div><dt>Based on</dt><dd id="trips"></dd></div>
+            </dl>
+            <p class="muted small">Point estimate from a gradient-boosted model trained on 2.67 million January 2025 trips. The range covers 8 in 10 real trips (10th to 90th percentile models).</p>
+          </div>
+          <p class="error" id="error" role="alert" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODEL HEALTH -->
+    <section id="health" class="panel" role="tabpanel" aria-labelledby="t-health" hidden>
+      <div class="intro">
+        <h1>Is the model still healthy?</h1>
+        <p>A model trained on January can quietly get worse as traffic and travel patterns change. Two checks watch for that: does the input data drift away from January, and do the errors grow when the model meets new days?</p>
+      </div>
+      <div class="tiles" id="tiles"></div>
+
+      <article class="card">
+        <header class="chart-head">
+          <div>
+            <h2>Input drift by feature</h2>
+            <p class="muted">Population Stability Index against January 2025. Below 0.1 is stable, 0.1 to 0.25 is worth watching, above 0.25 means retrain.</p>
+          </div>
+          <div class="seg" role="group" aria-label="Month compared with January" id="months"></div>
+        </header>
+        <p class="verdict" id="drift-verdict"></p>
+        <div class="chart" id="drift-chart"></div>
+        <details><summary>Show as a table</summary><div id="drift-table"></div></details>
+      </article>
+
+      <article class="card">
+        <header class="chart-head">
+          <div>
+            <h2>February 2025, replayed day by day</h2>
+            <p class="muted" id="daily-sub">Mean absolute error per day against what really happened. A day is flagged when it is 20% worse than the error the model was accepted with in January.</p>
+          </div>
+        </header>
+        <p class="verdict" id="daily-verdict"></p>
+        <div class="chart" id="daily-chart"></div>
+        <details><summary>Show as a table</summary><div id="daily-table"></div></details>
+      </article>
+      <p class="muted small">These numbers come from real runs on the full January and February 2025 TLC data when this demo was built; they are not live traffic.</p>
+    </section>
+
+    <!-- HOW IT WAS BUILT -->
+    <section id="built" class="panel prose" role="tabpanel" aria-labelledby="t-built" hidden>
+      <div class="intro">
+        <h1>How it was built</h1>
+        <p>An end-to-end ML deployment project from the neuefische Machine Learning Engineering bootcamp, taken past the assignment: compare honestly, serve it, test it, watch it.</p>
+      </div>
+
+      <div class="card">
+        <h2>The problem</h2>
+        <p>Predict how long a New York yellow-taxi trip will take using only what is known when it starts: pickup and dropoff zone, distance, hour and weekday. Fare and tip are known only after the trip, so they are left out (they would leak the answer).</p>
+      </div>
+
+      <div class="card">
+        <h2>Data and cleaning</h2>
+        <p>NYC TLC Yellow Taxi trips, January 2025. Nine data rules run before training; training stops if cleaned data breaks one.</p>
+        <table>
+          <thead><tr><th>Step</th><th class="num">Trips</th></tr></thead>
+          <tbody>
+            <tr><td>Raw January</td><td class="num">3,475,226</td></tr>
+            <tr><td>Duration 1–60 minutes</td><td class="num">3,403,248</td></tr>
+            <tr><td>Distance above 0 (the biggest problem: 90,893 dropped)</td><td class="num">3,339,226</td></tr>
+            <tr><td>Distance ≤ 100 miles, pickup in January</td><td class="num"><b>3,339,084</b> (96.1%)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Choosing the model</h2>
+        <p>Six approaches on the same 500,000 trips, scored on January and on unseen February. Error is RMSE in minutes (lower is better).</p>
+        <table>
+          <thead><tr><th>Approach</th><th class="num">January</th><th class="num">February</th><th class="num">Size</th></tr></thead>
+          <tbody>
+            <tr><td>Always predict the mean</td><td class="num">9.78</td><td class="num">9.72</td><td class="num"></td></tr>
+            <tr><td>Route-speed rule (no ML)</td><td class="num">6.70</td><td class="num">6.99</td><td class="num">1.2 MB</td></tr>
+            <tr><td>Ridge regression</td><td class="num">5.47</td><td class="num">5.61</td><td class="num">0.1 MB</td></tr>
+            <tr><td>Random forest (assignment baseline)</td><td class="num">4.10</td><td class="num">4.27</td><td class="num">291 MB</td></tr>
+            <tr><td>XGBoost</td><td class="num">3.79</td><td class="num">3.97</td><td class="num">7.6 MB</td></tr>
+            <tr><td>LightGBM</td><td class="num">3.77</td><td class="num">3.95</td><td class="num">5.6 MB</td></tr>
+            <tr><td><b>HistGradientBoosting, all 2.67M rows (served)</b></td><td class="num"><b>3.70</b></td><td class="num"><b>3.88</b></td><td class="num"><b>9.0 MB</b></td></tr>
+          </tbody>
+        </table>
+        <p>HistGradientBoosting won on accuracy per megabyte: as accurate as LightGBM, 30 times smaller than the forest, and its train/validation gap is only 0.07 minutes (the forest's is 0.48).</p>
+      </div>
+
+      <div class="card">
+        <h2>What it achieves, honestly</h2>
+        <ul>
+          <li>56% of trips are predicted within 2 minutes, 88% within 5 minutes.</li>
+          <li><b>Weak spot:</b> trips of 45–60 minutes are underpredicted by about 8 minutes, and airport trips are harder (MAE 4.1 vs 2.4 minutes). Adding live traffic and weather helped January but barely February (−0.07 RMSE), so it was not shipped.</li>
+          <li>Distance carries most of the signal (permutation importance 10.1, hour 1.4, zones 0.8).</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Architecture</h2>
+        <ol class="flow">
+          <li><b>Data</b> TLC parquet → 9 cleaning rules (fail fast)</li>
+          <li><b>Train</b> scikit-learn, tracked in MLflow, tuned with Optuna, registered as <code>taxi-duration@champion</code></li>
+          <li><b>Package</b> model saved with skops (no pickle; only trusted tree types load)</li>
+          <li><b>Serve</b> FastAPI: <code>/predict</code>, <code>/predict_batch</code>, and the <code>/api</code> this page calls; rate limited</li>
+          <li><b>Ship</b> Docker image; GitHub Actions runs the tests and starts a fresh container</li>
+          <li><b>Watch</b> drift per feature (PSI) and daily error replay with an alert line</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h2>Technology</h2>
+        <p class="tags"><span>Python</span><span>pandas</span><span>scikit-learn</span><span>XGBoost</span><span>LightGBM</span><span>Optuna</span><span>MLflow</span><span>skops</span><span>FastAPI</span><span>Docker</span><span>GitHub Actions</span><span>pytest</span><span>Hugging Face Spaces</span></p>
+        <p><a class="primary link" href="https://github.com/jeevan516/model-deployment-project" rel="noopener">Read the code on GitHub</a>
+           <a class="link" href="docs" rel="noopener">API documentation</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Built by <a href="https://jeevan516.github.io/jeevan-Dutta/" rel="noopener">Jeevan Dutta</a>. Data: NYC Taxi &amp; Limousine Commission trip records.</p>
+  </footer>
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+</body>
+</html>

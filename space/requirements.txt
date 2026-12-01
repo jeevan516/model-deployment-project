@@ -1,0 +1,10 @@
+# Serving only (the training stack stays in pyproject.toml). Pinned to the versions the model
+# was trained and tested with: skops models must load with the same scikit-learn.
+fastapi==0.162.0
+starlette==1.9.0
+pydantic==2.14.1
+uvicorn==0.54.0
+pandas==3.1.0
+numpy==2.5.4
+scikit-learn==1.9.1
+skops==0.16.0
