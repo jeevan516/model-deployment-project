@@ -12,7 +12,6 @@ overall and for long trips, and saves both models next to the served one.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import click
 import mlflow

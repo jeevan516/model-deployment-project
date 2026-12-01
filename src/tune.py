@@ -20,7 +20,6 @@ import click
 import mlflow
 import optuna
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
-from sklearn.metrics import root_mean_squared_error
 
 from src import model_io
 from src.train import BASELINE_PARAMS, RANDOM_STATE, evaluate, fit_and_log, load_split, setup_mlflow
