@@ -20,14 +20,10 @@ import numpy as np
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from src import data, features, model_io
+from src.model_io import quantile_path  # noqa: F401  (re-exported: prepare_model and older callers)
 from src.train import RANDOM_STATE, load_split, setup_mlflow
 
 QUANTILES = {"low": 0.10, "high": 0.90}
-
-
-def quantile_path(name: str, model_path: str | Path = model_io.DEFAULT_MODEL_PATH) -> Path:
-    model_path = Path(model_path)
-    return model_path.with_name(f"{model_path.stem}_{name}{model_path.suffix}")
 
 
 def make_quantile_model(q: float) -> HistGradientBoostingRegressor:

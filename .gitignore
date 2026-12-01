@@ -171,3 +171,7 @@ cython_debug/
 data/
 mlflow.db
 optuna.db
+
+# Live demo: generated bundle (src/demo_bundle.py) and the staged Space (scripts/deploy_space.py)
+demo_bundle/
+build/space/
