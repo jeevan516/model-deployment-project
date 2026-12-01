@@ -99,7 +99,7 @@ function predict() {
   if (!models) return showError("The model is still loading. Please try again in a moment.");
   const day = Number($("day").value), hour = Number($("hour").value);  // day: Monday = 0, like pandas
   const found = routes[`${pickup}-${dropoff}`];
-  if (!found) return showError("Too few recorded trips between these two zones. Try a busier route, for example one of the examples.");
+  if (!found) return showError("No distance is known for this pair of zones. Try another route, for example one of the examples.");
   const [miles, trips] = found;
   // feature order: src/features.py FEATURES
   const p = estimate(models, [pickup, dropoff, miles, hour, day]);
@@ -109,8 +109,10 @@ function predict() {
   $("range").textContent = p.low != null
     ? `Usually ${Math.round(round2(p.low))}–${Math.round(round2(p.high))} minutes (8 in 10 trips)`
     : "";
-  $("miles").textContent = `${fmt(miles, 1)} miles`;
-  $("trips").textContent = `${int(trips)} January trips on this route`;
+  // trips = 0: too few direct trips, so src/demo_bundle.py chained recorded routes to estimate the distance
+  $("miles").textContent = trips ? `${fmt(miles, 1)} miles` : `about ${fmt(miles, 1)} miles (estimated)`;
+  $("trips").textContent = trips ? `${int(trips)} January trips on this route`
+    : "Few direct trips; distance from connecting routes";
   $("placeholder").hidden = true;
   $("error").hidden = true;
   $("answer").hidden = false;
