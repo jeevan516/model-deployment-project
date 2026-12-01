@@ -88,5 +88,6 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from app import demo  # noqa: E402
 
 app.include_router(demo.router)
+app.include_router(demo.data_router)
 app.middleware("http")(demo.rate_limit)
 app.mount("/", StaticFiles(directory=demo.STATIC_DIR, html=True), name="demo")

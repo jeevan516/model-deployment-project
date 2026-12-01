@@ -1,12 +1,12 @@
-"""Publish the live demo as a Hugging Face Space (Docker SDK).
+"""Publish the live demo as a static Hugging Face Space (free tier; the model runs in the browser).
 
     uv run python -m src.prepare_model           # TRAIN_RANGES=1: model + range models
-    uv run python -m src.demo_bundle             # demo data from the real runs
-    uv run python scripts/deploy_space.py --stage-only   # assemble build/space and stop (docker build it to test)
+    uv run python -m src.demo_bundle             # demo data + models.bin from the real runs
+    uv run python scripts/deploy_space.py --stage-only   # assemble build/space and stop (open it locally to test)
     uv run python scripts/deploy_space.py        # assemble and upload to <your HF user>/taxi-trip-time
 
-Needs HF_TOKEN (write access) in .env or the environment; it is never printed. Only serving
-code and the demo bundle are uploaded: no data files, notebooks, MLflow runs or .env.
+Needs HF_TOKEN (write access) in .env or the environment; it is never printed. Only the page and
+the files it reads are uploaded: no Python code, data files, notebooks, MLflow runs or .env.
 """
 
 from __future__ import annotations
@@ -14,32 +14,31 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from app.demo import WEB_FILES  # noqa: E402
+
 STAGE = ROOT / "build" / "space"
-SERVING_SRC = ["__init__.py", "model_io.py", "features.py"]
-BUNDLE_FILES = ["model.skops", "model.json", "model_low.skops", "model_high.skops", "zones.json", "routes.json",
-                "model_card.json", "drift.json", "monitoring.json"]
+PAGE_FILES = ["index.html", "style.css", "app.js", "model.js", "favicon.svg"]
 
 
 def stage() -> Path:
     bundle = ROOT / "demo_bundle"
-    missing = [f for f in BUNDLE_FILES if not (bundle / f).exists()]
+    missing = [f for f in WEB_FILES if not (bundle / f).exists()]
     if missing:
         raise SystemExit(f"demo_bundle is missing {missing}: run src.prepare_model (TRAIN_RANGES=1) and src.demo_bundle")
     if STAGE.exists():
         shutil.rmtree(STAGE)
-    (STAGE / "src").mkdir(parents=True)
-    for f in ("Dockerfile", "README.md", "requirements.txt"):
-        shutil.copy2(ROOT / "space" / f, STAGE / f)
-    shutil.copytree(ROOT / "app", STAGE / "app", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    for f in SERVING_SRC:
-        shutil.copy2(ROOT / "src" / f, STAGE / "src" / f)
-    (STAGE / "demo_bundle").mkdir()
-    for f in BUNDLE_FILES:
-        shutil.copy2(bundle / f, STAGE / "demo_bundle" / f)
-    (STAGE / ".gitattributes").write_text("*.skops filter=lfs diff=lfs merge=lfs -text\n", encoding="utf-8")
+    (STAGE / "data").mkdir(parents=True)
+    shutil.copy2(ROOT / "space" / "README.md", STAGE / "README.md")
+    for f in PAGE_FILES:
+        shutil.copy2(ROOT / "app" / "static" / f, STAGE / f)
+    for f in WEB_FILES:
+        shutil.copy2(bundle / f, STAGE / "data" / f)
     size = sum(p.stat().st_size for p in STAGE.rglob("*") if p.is_file()) / 1e6
     print(f"staged {STAGE} ({size:.1f} MB)")
     return STAGE
@@ -55,10 +54,10 @@ def upload(folder: Path, name: str, private: bool) -> str:
         raise SystemExit("HF_TOKEN is not set: add a write token to .env (HF_TOKEN=...)")
     api = HfApi(token=token)
     repo_id = f"{api.whoami()['name']}/{name}"
-    api.create_repo(repo_id, repo_type="space", space_sdk="docker", private=private, exist_ok=True)
+    api.create_repo(repo_id, repo_type="space", space_sdk="static", private=private, exist_ok=True)
     api.upload_folder(repo_id=repo_id, repo_type="space", folder_path=folder,
                       commit_message="Deploy demo from model-deployment-project",
-                      delete_patterns=["app/**", "src/**", "demo_bundle/**"])
+                      delete_patterns=["*.js", "*.css", "*.html", "data/**"])
     return f"https://huggingface.co/spaces/{repo_id}"
 
 

@@ -2,6 +2,15 @@
 
 Use this repository as a **template** for your model deployment project. You will train a regression model that predicts the duration of NYC Yellow Taxi trips, track your experiments locally with MLflow, and serve predictions through a FastAPI app on your own machine. Create pull requests in your own copy even if you are working alone, and use them to track your progress.
 
+## Live demo
+
+**[Try it on Hugging Face](https://huggingface.co/spaces/Jevannn5161/taxi-trip-time)**: pick two NYC taxi zones and a time
+and get a trip-duration estimate with an 80% range; the Model health tab shows drift and a day-by-day February replay.
+The page is static: the served models are exported as tree tables (`src/web_model.py`) and evaluated in the browser
+(`app/static/model.js`), with tests checking they give the same minutes as scikit-learn. Locally the same page is at
+`http://localhost:8000/` under the API. Build and publish: `uv run python -m src.demo_bundle`, then
+`uv run python scripts/deploy_space.py` (needs a write `HF_TOKEN` in `.env`).
+
 ## Learning Objectives
 
 By the end of this repository, you should be able to:

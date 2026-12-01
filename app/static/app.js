@@ -1,5 +1,6 @@
-"use strict";
-// Taxi Trip Time demo: talks only to this server's /api (same origin, no third parties).
+// Taxi Trip Time demo. Fully static: zones, routes and model-health data are JSON files in data/,
+// and the model runs in the browser (model.js walks the exported trees). No server, no third parties.
+import { loadModels, estimate } from "./model.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -7,19 +8,23 @@ const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDig
 const int = (n) => Number(n).toLocaleString("en-US");
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const hourLabel = (h) => (h === 0 ? "12 am" : h < 12 ? `${h} am` : h === 12 ? "12 pm" : `${h - 12} pm`);
+const round2 = (n) => Math.round(n * 100) / 100;
 let zoneById = new Map();
+let routes = null;
+let models = null;
 
-async function api(path, options = {}, timeoutMs = 60000) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const r = await fetch(`api/${path}`, { ...options, signal: ctrl.signal });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(body.detail || `HTTP ${r.status}`), { status: r.status });
-    return body;
-  } finally {
-    clearTimeout(t);
-  }
+async function get(file, as = "json") {
+  const r = await fetch(`data/${file}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status} for ${file}`);
+  return as === "json" ? r.json() : r.text();
+}
+
+// models.b64 is base64 text so the host serves it from this origin (hosts move binary files to a CDN)
+function fromBase64(text) {
+  const raw = atob(text.trim());
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes.buffer;
 }
 
 /* ---------- tabs ---------- */
@@ -53,19 +58,18 @@ function setStatus(kind, text) {
   el.className = `status ${kind}`;
   el.lastElementChild.textContent = text;
 }
-async function waitReady() {
-  setStatus("wait", "waking up the model…");
-  for (let i = 0; i < 12; i++) {
-    try {
-      await api("ready", {}, 15000);
-      setStatus("ok", "model ready");
-      return true;
-    } catch {
-      await new Promise((r) => setTimeout(r, 5000));
-    }
+async function loadModel() {
+  setStatus("wait", "loading the model…");
+  try {
+    const [manifest, b64, routeMap] = await Promise.all([get("models.json"), get("models.b64", "text"), get("routes.json")]);
+    models = loadModels(fromBase64(b64), manifest);
+    routes = routeMap;
+    setStatus("ok", "model ready · runs in your browser");
+    return true;
+  } catch {
+    setStatus("down", "model unavailable");
+    return false;
   }
-  setStatus("down", "model unavailable");
-  return false;
 }
 
 /* ---------- predict ---------- */
@@ -82,11 +86,6 @@ function fillZones(zones) {
   $("pickup").innerHTML = $("dropoff").innerHTML = html.join("");
 }
 
-function pickupDatetime(day, hour) {
-  // 6 January 2025 was a Monday: day 0-6 maps to 6-12 January (the model was trained on January).
-  return `2025-01-${String(6 + day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:00:00`;
-}
-
 function showError(text) {
   $("placeholder").hidden = true;
   $("answer").hidden = true;
@@ -94,37 +93,27 @@ function showError(text) {
   $("error").textContent = text;
 }
 
-async function predict() {
+function predict() {
   const pickup = Number($("pickup").value), dropoff = Number($("dropoff").value);
   if (!pickup || !dropoff) return showError("Choose a pickup and a dropoff zone.");
-  const day = Number($("day").value), hour = Number($("hour").value);
-  $("go").disabled = true;
-  $("go").textContent = "Estimating…";
-  try {
-    const p = await api("predict/route", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pickup, dropoff, pickup_datetime: pickupDatetime(day, hour) }),
-    });
-    const a = zoneById.get(pickup), b = zoneById.get(dropoff);
-    $("route-name").textContent = `${a.zone} → ${b.zone} · ${DAYS[day]} ${hourLabel(hour)}`;
-    $("minutes").textContent = Math.round(p.duration_minutes);
-    $("range").textContent = p.low_minutes != null
-      ? `Usually ${Math.round(p.low_minutes)}–${Math.round(p.high_minutes)} minutes (8 in 10 trips)`
-      : "";
-    $("miles").textContent = `${fmt(p.miles, 1)} miles`;
-    $("trips").textContent = `${int(p.trips_on_route)} January trips on this route`;
-    $("placeholder").hidden = true;
-    $("error").hidden = true;
-    $("answer").hidden = false;
-  } catch (e) {
-    showError(e.status === 404 ? "Too few recorded trips between these two zones. Try a busier route, for example one of the examples."
-      : e.status === 429 ? "That was a lot of estimates in a minute. Please wait a moment and try again."
-      : "The model did not answer. It may be waking up; please try again in a few seconds.");
-  } finally {
-    $("go").disabled = false;
-    $("go").textContent = "Estimate trip time";
-  }
+  if (!models) return showError("The model is still loading. Please try again in a moment.");
+  const day = Number($("day").value), hour = Number($("hour").value);  // day: Monday = 0, like pandas
+  const found = routes[`${pickup}-${dropoff}`];
+  if (!found) return showError("Too few recorded trips between these two zones. Try a busier route, for example one of the examples.");
+  const [miles, trips] = found;
+  // feature order: src/features.py FEATURES
+  const p = estimate(models, [pickup, dropoff, miles, hour, day]);
+  const a = zoneById.get(pickup), b = zoneById.get(dropoff);
+  $("route-name").textContent = `${a.zone} → ${b.zone} · ${DAYS[day]} ${hourLabel(hour)}`;
+  $("minutes").textContent = Math.round(round2(p.mid));
+  $("range").textContent = p.low != null
+    ? `Usually ${Math.round(round2(p.low))}–${Math.round(round2(p.high))} minutes (8 in 10 trips)`
+    : "";
+  $("miles").textContent = `${fmt(miles, 1)} miles`;
+  $("trips").textContent = `${int(trips)} January trips on this route`;
+  $("placeholder").hidden = true;
+  $("error").hidden = true;
+  $("answer").hidden = false;
 }
 
 $("hour").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === 17 ? " selected" : ""}>${hourLabel(h)}</option>`).join("");
@@ -268,7 +257,8 @@ async function loadHealth() {
   if (healthLoading) return;
   healthLoading = true;
   try {
-    const [model, monitoring] = await Promise.all([api("model"), api("monitoring")]);
+    const [model, drift, daily] = await Promise.all([get("model_card.json"), get("drift.json"), get("monitoring.json")]);
+    const monitoring = { drift, daily };
     health = { model, monitoring };
     driftMonth = monitoring.drift.months[monitoring.drift.months.length - 1].month;
     renderHealth();
@@ -289,9 +279,9 @@ show(location.hash.slice(1) || "predict");
 window.addEventListener("load", () => window.scrollTo(0, 0));
 (async () => {
   try {
-    fillZones(await api("zones"));
+    fillZones(await get("zones.json"));
   } catch {
     $("pickup").innerHTML = $("dropoff").innerHTML = '<option value="">Zones unavailable</option>';
   }
-  if (await waitReady()) $("go").disabled = false;
+  if (await loadModel()) $("go").disabled = false;
 })();

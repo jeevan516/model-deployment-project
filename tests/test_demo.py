@@ -107,3 +107,14 @@ def test_serving_does_not_import_mlflow():
     code = "import sys, app.main; print('mlflow' in sys.modules)"
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "False"
+
+
+def test_page_data_files_are_served_from_the_bundle(bundle):
+    assert client.get("/data/routes.json").json() == {"132-230": [17.4, 812]}
+    assert client.get("/model.js").status_code == 200
+
+
+def test_only_listed_data_files_are_served(bundle):
+    (bundle / "model.skops").write_bytes(b"x")
+    assert client.get("/data/model.skops").status_code == 404
+    assert client.get("/data/..%2F.env").status_code == 404

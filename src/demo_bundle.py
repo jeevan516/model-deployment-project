@@ -16,6 +16,7 @@ Everything comes from real runs on real TLC data; nothing is invented for the pa
 
 from __future__ import annotations
 
+import base64
 import json
 import shutil
 from datetime import date
@@ -25,7 +26,7 @@ from urllib.request import urlretrieve
 import numpy as np
 import pandas as pd
 
-from src import data, drift, features, model_io, monitor
+from src import data, drift, features, model_io, monitor, web_model
 
 BUNDLE_DIR = data.PROJECT_ROOT / "demo_bundle"
 ZONES_URL = "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv"
@@ -89,6 +90,7 @@ def build(out: Path = BUNDLE_DIR) -> Path:
     ranges = all(model_io.quantile_path(n, model_path).exists() for n in ("low", "high"))
     for name in ("low", "high") if ranges else ():
         shutil.copy2(model_io.quantile_path(name, model_path), model_io.quantile_path(name, out / "model.skops"))
+    write_web_model(model_path, out, ranges)
 
     jan = data.clean(data.load(data.download(2025, 1)), year=2025, month=1)
     zone_list = zones(jan, zone_lookup())
@@ -121,6 +123,19 @@ def build(out: Path = BUNDLE_DIR) -> Path:
     (out / "model_card.json").write_text(json.dumps(card, indent=1), encoding="utf-8")
     print(f"February MAE {feb_mae:.3f} (January validation {meta['mae']:.3f}); wrote {out}")
     return out
+
+
+def write_web_model(model_path: Path, out: Path, ranges: bool) -> None:
+    """models.b64 + models.json: the same trees for the in-browser demo (src/web_model.py).
+    Base64 text, not a .bin: Hugging Face moves binary files to its CDN behind a redirect, which the
+    page's same-origin policy would block; text files are served from the Space itself."""
+    models = {"mid": model_io.load(model_path)}
+    if ranges:
+        models |= {name: model_io.load(model_io.quantile_path(name, model_path)) for name in ("low", "high")}
+    blob, manifest = web_model.export(models)
+    (out / "models.b64").write_text(base64.b64encode(blob).decode("ascii"), encoding="ascii")
+    (out / "models.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    print(f"web model: {len(blob) / 1e6:.1f} MB, {list(models)}")
 
 
 if __name__ == "__main__":

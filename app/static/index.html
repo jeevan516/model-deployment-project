@@ -8,7 +8,8 @@
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <script type="module" src="app.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -173,7 +174,7 @@
           <li><b>Data</b> TLC parquet → 9 cleaning rules (fail fast)</li>
           <li><b>Train</b> scikit-learn, tracked in MLflow, tuned with Optuna, registered as <code>taxi-duration@champion</code></li>
           <li><b>Package</b> model saved with skops (no pickle; only trusted tree types load)</li>
-          <li><b>Serve</b> FastAPI: <code>/predict</code>, <code>/predict_batch</code>, and the <code>/api</code> this page calls; rate limited</li>
+          <li><b>Serve</b> FastAPI <code>/predict</code> and <code>/predict_batch</code> in Docker. This page runs the same trees in your browser: exported to a 2 MB table and tested to give the same minutes as the Python model</li>
           <li><b>Ship</b> Docker image; GitHub Actions runs the tests and starts a fresh container</li>
           <li><b>Watch</b> drift per feature (PSI) and daily error replay with an alert line</li>
         </ol>
@@ -181,9 +182,8 @@
 
       <div class="card">
         <h2>Technology</h2>
-        <p class="tags"><span>Python</span><span>pandas</span><span>scikit-learn</span><span>XGBoost</span><span>LightGBM</span><span>Optuna</span><span>MLflow</span><span>skops</span><span>FastAPI</span><span>Docker</span><span>GitHub Actions</span><span>pytest</span><span>Hugging Face Spaces</span></p>
-        <p><a class="primary link" href="https://github.com/jeevan516/model-deployment-project" rel="noopener">Read the code on GitHub</a>
-           <a class="link" href="docs" rel="noopener">API documentation</a></p>
+        <p class="tags"><span>Python</span><span>pandas</span><span>scikit-learn</span><span>XGBoost</span><span>LightGBM</span><span>Optuna</span><span>MLflow</span><span>skops</span><span>FastAPI</span><span>Docker</span><span>GitHub Actions</span><span>pytest</span><span>JavaScript</span><span>Hugging Face Spaces</span></p>
+        <p><a class="primary link" href="https://github.com/jeevan516/model-deployment-project" rel="noopener">Read the code on GitHub</a></p>
       </div>
     </section>
   </main>

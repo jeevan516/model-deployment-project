@@ -1,9 +1,10 @@
-"""Public demo: the page at / and the small API it calls under /api.
+"""Public demo: the page at /, its data files under /data, and a small JSON API under /api.
 
 Reads demo_bundle/ (src/demo_bundle.py), or DEMO_BUNDLE. A visitor picks two zones and a time;
 the distance is the median of real January 2025 trips on that route, so nobody has to guess
-miles. Predictions go through the same model as /predict. Requests are rate limited because
-the demo is public and runs on one small CPU.
+miles. The page predicts in the browser from the exported trees (data/models.b64, see
+src/web_model.py), so it also runs as a static Hugging Face Space. /api/predict/route gives the
+same answer from the Python model and is rate limited because it runs on one small CPU.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from app.schemas import Trip
@@ -27,7 +28,12 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 PER_CLIENT_PER_MINUTE = 30
 ALL_CLIENTS_PER_MINUTE = 600
 
+# Files the page reads from data/ (the Hugging Face Space serves the same files statically)
+WEB_FILES = ("zones.json", "routes.json", "model_card.json", "drift.json", "monitoring.json",
+             "models.json", "models.b64")
+
 router = APIRouter(prefix="/api", tags=["demo"])
+data_router = APIRouter(prefix="/data", include_in_schema=False)
 
 
 def bundle_dir() -> Path:
@@ -131,6 +137,16 @@ def predict_route(body: RouteTrip) -> dict:
     p = _predict([Trip(PULocationID=body.pickup, DOLocationID=body.dropoff, trip_distance=miles,
                        pickup_datetime=body.pickup_datetime)])[0]
     return {**p.model_dump(), "miles": miles, "trips_on_route": trips}
+
+
+@data_router.get("/{name}")
+def data_file(name: str) -> FileResponse:
+    if name not in WEB_FILES:
+        raise HTTPException(404, "Not found")
+    path = bundle_dir() / name
+    if not path.exists():
+        raise HTTPException(503, f"Demo data missing ({name}). Build it: uv run python -m src.demo_bundle")
+    return FileResponse(path)
 
 
 @router.get("/model")
