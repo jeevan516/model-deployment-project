@@ -62,7 +62,7 @@ def test_route_prediction_uses_the_recorded_distance(bundle):
 def test_unknown_route_is_a_clear_404(bundle):
     r = client.post("/api/predict/route", json={"pickup": 230, "dropoff": 132,
                                                 "pickup_datetime": "2025-01-10T17:00:00"})
-    assert r.status_code == 404 and "Too few recorded trips" in r.json()["detail"]
+    assert r.status_code == 404 and "No distance is known" in r.json()["detail"]
     assert client.get("/api/distance", params={"pickup": 132, "dropoff": 230}).json()["miles"] == 17.4
 
 
@@ -100,7 +100,17 @@ def test_route_and_zone_tables():
                            "Zone": ["A", "B", "C"]})
     zs = demo_bundle.zones(trips, lookup, min_pickups=2)
     assert [z["id"] for z in zs] == [1, 2]  # zone 3: too few pickups and an unknown borough
-    assert demo_bundle.routes(trips, {1, 2}, min_trips=3) == {"1-2": [2.0, 3]}
+    # 2 -> 1 has only one trip, so it gets the recorded 1 -> 2 distance as an estimate (0 trips)
+    assert demo_bundle.routes(trips, {1, 2}, min_trips=3) == {"1-2": [2.0, 3], "2-1": [2.0, 0]}
+
+
+def test_unrecorded_pairs_get_the_shortest_chain_of_recorded_routes():
+    trips = pd.DataFrame({"PULocationID": [1] * 3 + [2] * 3 + [1] * 3, "DOLocationID": [2] * 3 + [3] * 3 + [1] * 3,
+                          "trip_distance": [2.0] * 3 + [3.0] * 3 + [0.5] * 3})
+    r = demo_bundle.routes(trips, {1, 2, 3}, min_trips=3)
+    assert r["1-2"] == [2.0, 3] and r["2-3"] == [3.0, 3] and r["1-1"] == [0.5, 3]
+    assert r["1-3"] == [5.0, 0] and r["3-1"] == [5.0, 0] and r["3-2"] == [3.0, 0]
+    assert "2-2" not in r  # never a 0-mile estimate for a same-zone trip
 
 
 def test_serving_does_not_import_mlflow():

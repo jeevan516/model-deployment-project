@@ -106,7 +106,7 @@ async def rate_limit(request: Request, call_next):
 def route(pickup: int, dropoff: int) -> tuple[float, int]:
     found = bundle("routes.json").get(f"{pickup}-{dropoff}")
     if found is None:
-        raise HTTPException(404, "Too few recorded trips between these two zones to estimate a distance.")
+        raise HTTPException(404, "No distance is known for this pair of zones.")
     return float(found[0]), int(found[1])
 
 
