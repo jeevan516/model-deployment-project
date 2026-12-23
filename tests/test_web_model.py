@@ -11,7 +11,6 @@ from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegresso
 
 from src import model_io, web_model
 from src.features import FEATURES
-
 from tests.test_demo import ROOT
 
 

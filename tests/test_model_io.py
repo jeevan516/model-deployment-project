@@ -9,6 +9,7 @@ def test_saved_model_loads_and_predicts_the_same(tiny_model_path):
 
 def test_longer_trips_get_longer_predictions(tiny_model_path):
     import pandas as pd
+
     from src.features import FEATURES
     model = model_io.load(tiny_model_path)
     X = pd.DataFrame([[161, 236, 1.0, 8, 2], [161, 236, 15.0, 8, 2]], columns=FEATURES)
@@ -21,6 +22,7 @@ def test_hist_gradient_boosting_round_trips(tmp_path):
     import numpy as np
     import pandas as pd
     from sklearn.ensemble import HistGradientBoostingRegressor
+
     from src.features import FEATURES
     rng = np.random.default_rng(1)
     X = pd.DataFrame(rng.integers(1, 200, size=(300, 5)), columns=FEATURES).astype(float)

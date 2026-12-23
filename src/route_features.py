@@ -65,7 +65,7 @@ class RouteStats:
     def __init__(self, smoothing: float = 20.0):
         self.smoothing = smoothing
 
-    def fit(self, X: pd.DataFrame, y) -> "RouteStats":
+    def fit(self, X: pd.DataFrame, y) -> RouteStats:
         rate = _rate(X, y)
         route, route_band, zone_hour = _keys(X)
         self.global_rate = float(np.median(rate))

@@ -10,15 +10,17 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
+from typing import Annotated
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException
 
 from app.schemas import Prediction, Trip
 from src import model_io
 from src.features import build_features
 
 app = FastAPI(title="NYC Yellow Taxi Trip Duration", version="1.0.0")
+MAX_BATCH = int(os.getenv("MAX_BATCH", "1000"))  # bounds memory and CPU per /predict_batch call
 
 
 def model_path() -> str:
@@ -76,7 +78,7 @@ def predict(trip: Trip) -> Prediction:
 
 
 @app.post("/predict_batch", response_model=list[Prediction])
-def predict_batch(trips: list[Trip]) -> list[Prediction]:
+def predict_batch(trips: Annotated[list[Trip], Body(max_length=MAX_BATCH)]) -> list[Prediction]:
     if not trips:
         return []
     return _predict(trips)

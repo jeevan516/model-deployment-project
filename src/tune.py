@@ -22,7 +22,14 @@ import optuna
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 
 from src import model_io
-from src.train import BASELINE_PARAMS, RANDOM_STATE, evaluate, fit_and_log, load_split, setup_mlflow
+from src.train import (
+    BASELINE_PARAMS,
+    RANDOM_STATE,
+    evaluate,
+    fit_and_log,
+    load_split,
+    setup_mlflow,
+)
 
 
 def suggest(trial: optuna.Trial, model_name: str) -> dict:
@@ -65,6 +72,7 @@ def objective_factory(X_tr, y_tr, X_va, y_va, model_name: str = "rf"):
 def fit_hgb_and_log(params: dict, split):
     """Retrain the best HistGradientBoosting parameters on the full 500k rows and log them."""
     import time
+
     from src import features
     X_train, X_val, y_train, y_val, _ = split
     model = build("hgb", params)

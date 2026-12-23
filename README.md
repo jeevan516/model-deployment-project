@@ -9,7 +9,7 @@ and get a trip-duration estimate with an 80% range; the Model health tab shows d
 The page is static: the served models are exported as tree tables (`src/web_model.py`) and evaluated in the browser
 (`app/static/model.js`), with tests checking they give the same minutes as scikit-learn. Locally the same page is at
 `http://localhost:8000/` under the API. Build and publish: `uv run python -m src.demo_bundle`, then
-`uv run python scripts/deploy_space.py` (needs a write `HF_TOKEN` in `.env`).
+`uv run python scripts/deploy_space.py` (needs a write `HF_TOKEN` in `.env`; see `.env.example`).
 
 ## Learning Objectives
 

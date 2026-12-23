@@ -33,3 +33,18 @@ def test_invalid_input_is_rejected(tiny_model_path):
     for bad in ({**SAMPLE, "trip_distance": 0}, {**SAMPLE, "PULocationID": 999},
                 {k: v for k, v in SAMPLE.items() if k != "pickup_datetime"}):
         assert client.post("/predict", json=bad).status_code == 422
+
+
+def test_oversized_batch_is_rejected(tiny_model_path):
+    from app.main import MAX_BATCH
+
+    assert client.post("/predict_batch", json=[SAMPLE] * (MAX_BATCH + 1)).status_code == 422
+
+
+def test_rate_limit_key_ignores_forged_forwarded_entries():
+    from starlette.requests import Request
+
+    from app.demo import client_key
+
+    scope = {"type": "http", "headers": [(b"x-forwarded-for", b"1.2.3.4, 10.0.0.7")], "client": ("10.0.0.1", 1)}
+    assert client_key(Request(scope)) == "10.0.0.7"

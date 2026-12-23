@@ -1,6 +1,6 @@
 # Model Deployment Project: project notes
 
-_Last updated: 22 Dec 2026_
+_Last updated: 23 Dec 2026_
 
 ## Project
 **Model Deployment Project.** Predict how long a NYC yellow-taxi trip will take, track the
@@ -108,6 +108,9 @@ traffic features for long trips, multi-month training with drift checks, registr
 - Snow and event-calendar features: the two monitoring alert days were snow and Valentine's Day.
 - Better ranges for long trips (52% coverage for 45-60 min in February).
 - Validate by time from the start; the random split hid that weather alone overfits.
+- Integrations: `MODEL_URI` already switches serving to the MLflow registry; next, a Prometheus `/metrics` endpoint for the Grafana stack, and an Evidently drift job (monitoring-in-ml) writing `reports/monitoring_*.csv` on a schedule.
+- Push the image to GHCR from CI so the Windows Portainer stack pulls it instead of building locally.
+- Move the in-memory rate limiter to Redis if the API ever runs with more than one worker.
 
 ## Update log
 - 17 Nov 2026: project built from the template: data, features, training with MLflow, Optuna tuning, FastAPI, tests, Docker files, notebook, README results; deck added.
@@ -120,3 +123,4 @@ traffic features for long trips, multi-month training with drift checks, registr
 - 1 Dec 2026: public live demo at https://huggingface.co/spaces/Jevannn5161/taxi-trip-time (pick two zones and a time; Model health tab with drift and February replay). Hugging Face now charges for Docker Spaces, so the demo is a free static Space: `src/web_model.py` exports the three HistGradientBoosting models (estimate, 10th, 90th percentile) as flat tree tables (2.2 MB, shipped as base64 text because binary files get redirected to a CDN the page's CSP blocks) and `app/static/model.js` walks them in the browser. Tests check the browser code against sklearn to 1e-9; JFK → Times Sq Fri 5 pm gives 55.13 (48.56–60.63) both ways. The same page also runs locally under FastAPI (`/data/...`). Deploy: `uv run python scripts/deploy_space.py`; 43 tests.
 - 1 Dec 2026: every zone pair now has a distance. Pairs with fewer than 10 January trips (25,682 of 34,195) get the shortest chain of recorded routes, marked as estimated on the page; on 20% of recorded routes held out this is off by 0.43 miles median (11%), 90% within 28%. 44 tests.
 - 22 Dec 2026: changes since the last notes update: Remove per-project slide deck; Remove unused imports.
+- 23 Dec 2026: cleanup — security checks, duplicate code (none found), container runs as a non-root user, CI actions pinned to SHAs with read-only permissions, rate-limit key no longer spoofable via X-Forwarded-For, `/predict_batch` capped at `MAX_BATCH` (1000), mlflow 3.19 / pyasn1 / sqlparse / opentelemetry upgraded for CVEs, `.env.example` added; 46 tests pass.
