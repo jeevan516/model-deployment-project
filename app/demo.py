@@ -15,7 +15,7 @@ import threading
 import time
 from collections import defaultdict, deque
 from datetime import datetime
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -40,7 +40,7 @@ def bundle_dir() -> Path:
     return Path(os.getenv("DEMO_BUNDLE", Path(__file__).resolve().parents[1] / "demo_bundle"))
 
 
-@lru_cache(maxsize=None)
+@cache
 def bundle(name: str):
     path = bundle_dir() / name
     if not path.exists():
@@ -84,8 +84,13 @@ limiter = _Limiter(PER_CLIENT_PER_MINUTE, ALL_CLIENTS_PER_MINUTE)
 
 
 def client_key(request: Request) -> str:
+    """Client address for rate limiting.
+
+    The last X-Forwarded-For entry is the one our own proxy appended; earlier entries come
+    from the client and can be forged to dodge the per-client limit.
+    """
     forwarded = request.headers.get("x-forwarded-for", "")
-    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    return forwarded.split(",")[-1].strip() or (request.client.host if request.client else "unknown")
 
 
 async def rate_limit(request: Request, call_next):

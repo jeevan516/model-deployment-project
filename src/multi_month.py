@@ -12,7 +12,6 @@ import json
 import time
 
 import click
-
 import mlflow
 import pandas as pd
 from sklearn.metrics import mean_absolute_error, root_mean_squared_error

@@ -14,6 +14,12 @@ COPY app ./app
 COPY docker-entrypoint.sh ./
 # Strip Windows line endings in case the repo was cloned with core.autocrlf=true.
 RUN sed -i 's/\r$//' docker-entrypoint.sh && chmod +x docker-entrypoint.sh
-ENV MODEL_PATH=/app/artifacts/model.skops
+# Run as an unprivileged user. It may write only the model folder, the data cache and the
+# MLflow files the first-start training creates in /app (the venv and code stay read-only).
+RUN useradd --system --uid 10001 --no-create-home app \
+    && mkdir -p artifacts data \
+    && chown app /app /app/artifacts /app/data
+USER app
+ENV MODEL_PATH=/app/artifacts/model.skops PATH="/app/.venv/bin:$PATH" HOME=/tmp
 EXPOSE 8000
 CMD ["./docker-entrypoint.sh"]
